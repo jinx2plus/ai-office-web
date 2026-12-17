@@ -108,15 +108,16 @@
   .badge.s-agent-room { background: #f0e9ff; color: var(--agent); }
   .badge.s-pickle { background: #e3f7ed; color: var(--pickle); }
   .badge.s-bird { background: #e2f4f8; color: var(--bird); }
-  .seg { display: flex; gap: 6px; margin-top: 2px; }
+  .seg { display: flex; gap: 6px; margin-top: 2px; flex-wrap: wrap; }
   .seg label {
-    position: relative; flex: 1; display: flex; align-items: center; justify-content: center;
-    gap: 5px; margin: 0; padding: 8px 9px; font-size: 12.5px; color: var(--muted);
-    border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer;
-    text-align: center; line-height: 1.25;
+    position: relative; flex: 1 1 140px; min-width: 0; display: flex; align-items: center;
+    justify-content: center; gap: 5px; margin: 0; padding: 8px 9px; font-size: 12.5px;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 9px; background: #fff;
+    cursor: pointer; text-align: center; line-height: 1.25;
   }
   .seg label input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; margin: 0; }
-  .seg label .n { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #eef1f6; }
+  .seg label .t { white-space: nowrap; }
+  .seg label .n { flex: none; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #eef1f6; }
   .seg label.on { border-color: var(--accent); color: var(--accent); font-weight: 700; background: #eef2ff; }
   .seg label.on .n { background: #dfe5ff; color: var(--accent); }
   .seg label:focus-within { outline: 2px solid rgba(59,91,219,.25); }
@@ -186,10 +187,10 @@
       <label>회의 참여자</label>
       <div class="seg" role="radiogroup" aria-label="회의 참여자">
         <label data-mode="2" class="on">
-          <input type="radio" name="partMode" value="2" checked />닥터둠 + 피클 <span class="n">2인</span>
+          <input type="radio" name="partMode" value="2" checked /><span class="t">닥터둠 + 피클</span><span class="n">2인</span>
         </label>
         <label data-mode="3">
-          <input type="radio" name="partMode" value="3" />닥터둠 + 피클 + 버드 <span class="n">3인</span>
+          <input type="radio" name="partMode" value="3" /><span class="t">닥터둠 + 피클 + 버드</span><span class="n">3인</span>
         </label>
       </div>
       <div class="hint" id="partHint"></div>
