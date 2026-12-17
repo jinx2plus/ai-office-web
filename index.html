@@ -264,6 +264,7 @@
     clientId: localStorage.getItem(LS.clientId) || DEFAULTS.clientId,
     session: readSession(),
     loading: false,
+    reloadQueued: false,
     timer: null,
     gisReady: false,
   };
@@ -335,7 +336,19 @@
     if (!base) throw new Error("릴레이 서버 주소를 먼저 설정해 주세요.");
     const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
     if (state.session?.token) headers["Authorization"] = "Bearer " + state.session.token;
-    const res = await fetch(base + path, Object.assign({}, options, { headers }));
+    // 응답이 끝내 오지 않으면 loading 상태가 풀리지 않아 이후 새로고침이 모두 무시된다.
+    // Render 무료 플랜의 깨어나는 시간(약 50초)보다 넉넉하게 끊는다.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 75000);
+    let res;
+    try {
+      res = await fetch(base + path, Object.assign({ cache: "no-store" }, options, { headers, signal: controller.signal }));
+    } catch (err) {
+      if (err.name === "AbortError") throw new Error("릴레이 서버 응답이 없습니다. 잠시 후 다시 시도해 주세요.");
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+    }
     const text = await res.text();
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = { detail: text }; }
@@ -394,7 +407,7 @@
 
   async function loadFeed(opts = {}) {
     if (!state.session) return;
-    if (state.loading) return;
+    if (state.loading) { state.reloadQueued = true; return; }
     state.loading = true;
     try {
       const data = await api("/api/agent-chat/feed?limit=200");
@@ -406,6 +419,10 @@
       if (!opts.quiet) toast(err.message, true);
     } finally {
       state.loading = false;
+      if (state.reloadQueued) {
+        state.reloadQueued = false;
+        loadFeed({ quiet: true });
+      }
     }
   }
 
@@ -541,6 +558,10 @@
     }
   }
   $("autoRefresh").addEventListener("change", syncTimer);
+  // 다른 탭을 보는 동안에는 주기 갱신을 건너뛰므로, 탭으로 돌아오면 바로 한 번 갱신한다.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && $("autoRefresh").checked) loadFeed({ quiet: true });
+  });
 
   // ── 설정·로그인 ──────────────────────────────────────────
   function renderWho() {
