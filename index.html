@@ -21,6 +21,7 @@
     --radius: 14px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--bg);
@@ -86,7 +87,7 @@
   .row > * { flex: none; }
   .row .grow { flex: 1; min-width: 0; }
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
-  .feed { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+  .feed { display: flex; flex-direction: column; gap: 10px; min-height: 260px; }
   .empty { color: var(--muted); font-size: 13px; padding: 22px 6px; text-align: center; }
   .turn {
     border: 1px solid var(--line); border-left: 4px solid var(--other);
