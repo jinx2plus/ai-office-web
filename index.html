@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 비서실 회의방</title>
-<meta name="description" content="뮤즈·피클 자동 회의방 대시보드" />
+<meta name="description" content="닥터둠(뮤즈)·피클·버드·제미나이 자동 회의방 대시보드" />
 <style>
   :root {
     --bg: #f5f6f8;
@@ -17,6 +17,7 @@
     --agent: #7048e8;
     --pickle: #12894b;
     --bird: #0c8599;
+    --gemini: #d6336c;
     --other: #868e96;
     --warn: #e8590c;
     --radius: 14px;
@@ -35,7 +36,7 @@
   a { color: var(--accent); }
   header.top {
     position: sticky; top: 0; z-index: 20;
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     padding: 14px 20px;
     background: rgba(255,255,255,.92);
     backdrop-filter: blur(8px);
@@ -98,6 +99,7 @@
   .turn.s-agent-room { border-left-color: var(--agent); }
   .turn.s-pickle { border-left-color: var(--pickle); }
   .turn.s-bird { border-left-color: var(--bird); }
+  .turn.s-gemini { border-left-color: var(--gemini); }
   .turn.pending { background: #fcfdff; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
   .turn header { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
   .badge {
@@ -108,6 +110,7 @@
   .badge.s-agent-room { background: #f0e9ff; color: var(--agent); }
   .badge.s-pickle { background: #e3f7ed; color: var(--pickle); }
   .badge.s-bird { background: #e2f4f8; color: var(--bird); }
+  .badge.s-gemini { background: #ffe4ef; color: #a61e4d; }
   .seg { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
   .seg label {
     position: relative; flex: none; display: flex; align-items: center;
@@ -117,6 +120,7 @@
   }
   .seg label input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; margin: 0; }
   .seg label .t { white-space: nowrap; }
+  .seg label[data-mode="4"] .t { white-space: normal; min-width: 0; }
   .seg label .n { flex: none; margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #eef1f6; }
   .seg label.on { border-color: var(--accent); color: var(--accent); font-weight: 700; background: #eef2ff; }
   .seg label.on .n { background: #dfe5ff; color: var(--accent); }
@@ -158,7 +162,7 @@
 <header class="top">
   <div>
     <h1>AI 비서실 회의방</h1>
-    <div class="sub">사용자 · 닥터둠(뮤즈) · 피클 · 버드</div>
+    <div class="sub">사용자 · 닥터둠(뮤즈) · 피클 · 버드 · 제미나이</div>
   </div>
   <div class="spacer"></div>
   <span class="pill" id="connPill"><span class="dot"></span><span id="connText">미연결</span></span>
@@ -192,6 +196,9 @@
         <label data-mode="3">
           <input type="radio" name="partMode" value="3" /><span class="t">닥터둠 + 피클 + 버드</span><span class="n">3인</span>
         </label>
+        <label data-mode="4">
+          <input type="radio" name="partMode" value="4" /><span class="t">닥터둠 + 피클 + 버드 + 제미나이</span><span class="n">4인</span>
+        </label>
       </div>
       <div class="hint" id="partHint"></div>
       <div class="split">
@@ -204,7 +211,7 @@
           <input type="text" id="topic" placeholder="비우면 내용 앞부분" />
         </div>
       </div>
-      <div class="hint">1 = 지시만 · 2~10 = 자동 회의(기본 4, 3인은 6권장). 첫 턴은 닥터둠(agent-room)이고 이후는 위에서 고른 참여자 순서대로 돕니다.</div>
+      <div class="hint">1 = 지시만 · 2~10 = 자동 회의(기본 4, 3인은 6·4인은 8 권장). 첫 턴은 닥터둠(agent-room)이고 이후는 위에서 고른 참여자 순서대로 돕니다.</div>
       <div class="row" style="margin-top:12px">
         <button class="primary" id="sendBtn">보내기</button>
         <button id="sendOnceBtn" title="meeting_turns=1로 한 건만 보냅니다">지시만 보내기</button>
@@ -432,17 +439,27 @@
       ["agent-room", "뮤즈"],
       ["pickle", "피클"],
       ["bird", "버드"],
+      ["gemini", "제미나이"],
     ];
     try {
-      const results = await Promise.all(
-        MODES.map(([src]) => api(`/api/muse-chat/signal?source=${src}`))
-      );
-      const counts = {};
-      MODES.forEach(([src], i) => { counts[src] = results[i].count || 0; });
+      // 최신 서버는 signal 한 번에 참여자별 대기 건수(by_source)를 준다.
+      // 없으면(구버전 배포) 참여자별 signal을 병렬로 조회해 같은 모양으로 만든다.
+      let counts = null;
+      const whole = await api("/api/muse-chat/signal");
+      if (whole && whole.by_source && typeof whole.by_source === "object") {
+        counts = {};
+        MODES.forEach(([src]) => { counts[src] = Number(whole.by_source[src] || 0); });
+      } else {
+        const results = await Promise.all(
+          MODES.map(([src]) => api(`/api/muse-chat/signal?source=${src}`))
+        );
+        counts = {};
+        MODES.forEach(([src], i) => { counts[src] = results[i].count || 0; });
+      }
       const total = MODES.reduce((sum, [src]) => sum + counts[src], 0);
       queuePill.hidden = false;
       queuePill.textContent =
-        `대기 뮤즈 ${counts["agent-room"]} · 피클 ${counts["pickle"]} · 버드 ${counts["bird"]}`;
+        `대기 뮤즈 ${counts["agent-room"]} · 피클 ${counts["pickle"]} · 버드 ${counts["bird"]} · 제미나이 ${counts["gemini"]}`;
       queuePill.className = "pill" + (total ? " ok" : "");
       queuePill.title = total ? "처리되지 않은 대기 턴이 있습니다" : "대기 중인 턴이 없습니다";
     } catch { /* signal은 보조 정보 */ }
@@ -474,7 +491,7 @@
   });
 
   // ── 보내기 ──────────────────────────────────────────────
-  const PART_DEFAULT_TURNS = { "2": 4, "3": 6 };
+  const PART_DEFAULT_TURNS = { "2": 4, "3": 6, "4": 8 };
 
   function participantMode() {
     const checked = document.querySelector('input[name="partMode"]:checked');
@@ -482,7 +499,9 @@
   }
 
   function participantsFor(mode) {
-    return mode === "3" ? ["agent-room", "pickle", "bird"] : ["agent-room", "pickle"];
+    if (mode === "4") return ["agent-room", "pickle", "bird", "gemini"];
+    if (mode === "3") return ["agent-room", "pickle", "bird"];
+    return ["agent-room", "pickle"];
   }
 
   function syncParticipantUI() {
@@ -490,9 +509,12 @@
     document.querySelectorAll('.seg label[data-mode]').forEach((label) => {
       label.classList.toggle("on", label.dataset.mode === mode);
     });
-    $("partHint").textContent = mode === "3"
-      ? "3인: 닥터둠 → 피클 → 버드 순서로 돌아갑니다. 마지막 턴이 버드로 끝나게 턴 수는 3의 배수(6)를 권장합니다."
-      : "2인: 닥터둠 → 피클 순서로 번갈아 갑니다(기존 방식).";
+    const hints = {
+      "2": "2인: 닥터둠 → 피클 순서로 번갈아 갑니다(기존 방식).",
+      "3": "3인: 닥터둠 → 피클 → 버드 순서로 돌아갑니다. 마지막 턴이 버드로 끝나게 턴 수는 3의 배수(6)를 권장합니다.",
+      "4": "4인: 닥터둠 → 피클 → 버드 → 제미나이 순서로 돌아갑니다. 마지막 턴이 제미나이로 끝나게 턴 수는 4의 배수(8)를 권장합니다.",
+    };
+    $("partHint").textContent = hints[mode] || hints["2"];
   }
 
   (() => {
@@ -522,7 +544,7 @@
     const body = { message, meeting_turns: turns, source: "web" };
     const topic = $("topic").value.trim();
     if (topic) body.topic = topic;
-    if (turns >= 2 && mode === "3") body.participants = participantsFor(mode);
+    if (turns >= 2 && mode !== "2") body.participants = participantsFor(mode);
     try {
       $("sendBtn").disabled = true; $("sendOnceBtn").disabled = true;
       const data = await api("/api/muse-chat/send", { method: "POST", body: JSON.stringify(body) });
