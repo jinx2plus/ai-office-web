@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 비서실 회의방</title>
+<meta name="description" content="뮤즈·피클 자동 회의방 대시보드" />
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --line: #e3e6ec;
+    --text: #1b1f27;
+    --muted: #6b7280;
+    --accent: #3b5bdb;
+    --web: #3b5bdb;
+    --agent: #7048e8;
+    --pickle: #12894b;
+    --other: #868e96;
+    --warn: #e8590c;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
+      "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px;
+    background: rgba(255,255,255,.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  header.top h1 { font-size: 17px; margin: 0; letter-spacing: -.2px; }
+  header.top .sub { font-size: 12px; color: var(--muted); }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    background: #eef1f6; color: var(--muted); white-space: nowrap;
+  }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #adb5bd; }
+  .pill.ok { background: #e6f7ee; color: #0b6b3a; }
+  .pill.ok .dot { background: #12894b; }
+  .pill.off { background: #fdecea; color: #b02a20; }
+  .pill.off .dot { background: #e03131; }
+  main {
+    max-width: 1180px; margin: 0 auto; padding: 18px 16px 64px;
+    display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section.card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px;
+  }
+  section.card > h2 {
+    font-size: 14px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  section.card > h2 .count { font-weight: 500; color: var(--muted); font-size: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=url], input[type=password], input[type=number], textarea {
+    width: 100%; padding: 9px 11px; font: inherit; font-size: 13px;
+    border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--text);
+  }
+  textarea { resize: vertical; min-height: 92px; }
+  input:focus, textarea:focus { outline: 2px solid rgba(59,91,219,.25); border-color: var(--accent); }
+  button {
+    font: inherit; font-size: 13px; cursor: pointer; border-radius: 9px;
+    border: 1px solid var(--line); background: #fff; color: var(--text); padding: 8px 12px;
+  }
+  button:hover { background: #f8f9fb; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.06); }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: none; }
+  .row .grow { flex: 1; min-width: 0; }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  .feed { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 22px 6px; text-align: center; }
+  .turn {
+    border: 1px solid var(--line); border-left: 4px solid var(--other);
+    border-radius: 11px; padding: 11px 13px; background: #fff;
+  }
+  .turn.s-web { border-left-color: var(--web); }
+  .turn.s-agent-room { border-left-color: var(--agent); }
+  .turn.s-pickle { border-left-color: var(--pickle); }
+  .turn.pending { background: #fcfdff; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .turn header { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
+  .badge {
+    font-size: 11px; font-weight: 700; letter-spacing: .2px; padding: 2px 8px;
+    border-radius: 999px; background: #eef1f6; color: #495057;
+  }
+  .badge.s-web { background: #e7ecff; color: var(--web); }
+  .badge.s-agent-room { background: #f0e9ff; color: var(--agent); }
+  .badge.s-pickle { background: #e3f7ed; color: var(--pickle); }
+  .state { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #fff4e6; color: #a34b00; }
+  .state.done { background: #eef1f6; color: var(--muted); }
+  .meta { font-size: 11.5px; color: var(--muted); }
+  .msg { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; font-size: 13.5px; font-family: inherit; }
+  .reply {
+    margin: 9px 0 0; padding: 9px 11px; border-radius: 9px; background: #f7f8fa;
+    font-size: 13px; white-space: pre-wrap; word-break: break-word;
+    border: 1px dashed var(--line);
+  }
+  .reply b { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
+  .turn footer { margin-top: 9px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .turn footer button { font-size: 12px; padding: 5px 9px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    background: #1b1f27; color: #fff; font-size: 13px; padding: 10px 16px;
+    border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50;
+    max-width: min(90vw, 560px);
+  }
+  .toast.show { opacity: .95; }
+  .toast.err { background: #b02a20; }
+  .split { display: flex; gap: 8px; }
+  .split > div { flex: 1; }
+  details.settings summary {
+    cursor: pointer; font-size: 13px; font-weight: 600; list-style: none;
+  }
+  details.settings summary::-webkit-details-marker { display: none; }
+  details.settings summary::before { content: "⚙ "; }
+  #googleBtn { min-height: 40px; margin-top: 8px; }
+  .kv { display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; font-size: 12.5px; margin-top: 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-all; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>AI 비서실 회의방</h1>
+    <div class="sub">사용자 · 닥터둠(뮤즈) · 피클</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="pill" id="connPill"><span class="dot"></span><span id="connText">미연결</span></span>
+  <span class="pill" id="queuePill" hidden></span>
+  <button class="ghost" id="refreshBtn" title="새로고침">새로고침</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>대화 피드 <span class="count" id="feedCount"></span>
+      <span class="spacer"></span>
+      <label class="hint" style="margin:0;display:flex;align-items:center;gap:5px;color:var(--muted)">
+        <input type="checkbox" id="autoRefresh" checked style="width:auto" /> 자동 새로고침
+      </label>
+    </h2>
+    <div class="feed" id="feed">
+      <div class="empty">로그인하면 회의방 대화가 표시됩니다.</div>
+    </div>
+  </section>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <section class="card">
+      <h2>지시 보내기</h2>
+      <label for="message">내용</label>
+      <textarea id="message" placeholder="예: 이번 주 뮤즈·피클 역할 분담을 정리해 줘."></textarea>
+      <div class="split">
+        <div>
+          <label for="meetingTurns">자동 회의 턴 수 (1~10)</label>
+          <input type="number" id="meetingTurns" min="1" max="10" step="1" value="4" />
+        </div>
+        <div>
+          <label for="topic">주제 (선택)</label>
+          <input type="text" id="topic" placeholder="비우면 내용 앞부분" />
+        </div>
+      </div>
+      <div class="hint">1 = 지시만 · 2~10 = 자동 회의(기본 4). 회의는 뮤즈(agent-room)부터 시작해 피클과 번갈아 갑니다.</div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="sendBtn">보내기</button>
+        <button id="sendOnceBtn" title="meeting_turns=1로 한 건만 보냅니다">지시만 보내기</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <details class="settings" id="settingsBox">
+        <summary>설정 · 로그인</summary>
+        <label for="relayUrl">릴레이 서버 주소</label>
+        <input type="url" id="relayUrl" placeholder="https://ai-office-relay.onrender.com" />
+        <label for="clientId">Google 클라이언트 ID</label>
+        <input type="text" id="clientId" placeholder="000000000000-xxxx.apps.googleusercontent.com" />
+        <div class="row" style="margin-top:12px">
+          <button class="primary" id="saveCfgBtn">저장</button>
+          <button id="logoutBtn">로그아웃</button>
+        </div>
+        <div id="googleBtn"></div>
+        <dl class="kv" id="whoami" hidden>
+          <dt>로그인</dt><dd id="emailText"></dd>
+          <dt>세션 만료</dt><dd id="expText"></dd>
+        </dl>
+        <div class="hint" id="cfgHint"></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+(() => {
+  "use strict";
+
+  // ── 기본값: 필요하면 여기에 미리 넣어 두고, 설정 화면에서 덮어쓸 수 있다.
+  const DEFAULTS = {
+    relayUrl: "",
+    clientId: "",
+  };
+
+  const LS = {
+    relayUrl: "aiOffice.relayUrl",
+    clientId: "aiOffice.clientId",
+    session: "aiOffice.session",
+  };
+
+  const SOURCE_LABEL = {
+    web: "사용자",
+    "agent-room": "닥터둠(뮤즈)",
+    pickle: "피클",
+    gemini: "제미나이",
+    bird: "버드",
+  };
+
+  const state = {
+    relayUrl: localStorage.getItem(LS.relayUrl) || DEFAULTS.relayUrl,
+    clientId: localStorage.getItem(LS.clientId) || DEFAULTS.clientId,
+    session: readSession(),
+    loading: false,
+    timer: null,
+    gisReady: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const feedEl = $("feed");
+  const connPill = $("connPill");
+  const connText = $("connText");
+  const queuePill = $("queuePill");
+
+  function readSession() {
+    try {
+      const raw = localStorage.getItem(LS.session);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s.token || !s.expiresAt || s.expiresAt * 1000 < Date.now()) return null;
+      return s;
+    } catch { return null; }
+  }
+  function saveSession(s) {
+    state.session = s;
+    if (s) localStorage.setItem(LS.session, JSON.stringify(s));
+    else localStorage.removeItem(LS.session);
+    renderWho();
+  }
+
+  function toast(msg, isError) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.className = "toast show" + (isError ? " err" : "");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.className = "toast"; }, 3600);
+  }
+
+  function setConn(mode, text) {
+    connPill.className = "pill" + (mode ? " " + mode : "");
+    connText.textContent = text;
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Seoul", month: "numeric", day: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(d);
+  }
+
+  function fmtExp(epoch) {
+    if (!epoch) return "";
+    return new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short", hour12: false,
+    }).format(new Date(epoch * 1000));
+  }
+
+  function esc(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+  }
+
+  function baseUrl() {
+    return (state.relayUrl || "").trim().replace(/\/+$/, "");
+  }
+
+  async function api(path, options = {}) {
+    const base = baseUrl();
+    if (!base) throw new Error("릴레이 서버 주소를 먼저 설정해 주세요.");
+    const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+    if (state.session?.token) headers["Authorization"] = "Bearer " + state.session.token;
+    const res = await fetch(base + path, Object.assign({}, options, { headers }));
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = { detail: text }; }
+    if (res.status === 401 && path !== "/api/auth/google") {
+      saveSession(null);
+      setConn("off", "로그인 필요");
+      throw new Error("세션이 만료되었습니다. 다시 로그인해 주세요.");
+    }
+    if (!res.ok) {
+      const detail = body && body.detail;
+      throw new Error(typeof detail === "string" ? detail : `요청 실패 (${res.status})`);
+    }
+    return body;
+  }
+
+  // ── 피드 ────────────────────────────────────────────────
+  function renderFeed(items) {
+    $("feedCount").textContent = items.length ? `${items.length}건` : "";
+    if (!items.length) {
+      feedEl.innerHTML = '<div class="empty">아직 대화가 없습니다. 오른쪽에서 지시를 보내 보세요.</div>';
+      return;
+    }
+    const html = items.map((item) => {
+      const src = item.source || "web";
+      const label = SOURCE_LABEL[src] || src;
+      const isMeeting = !!item.meeting_id && item.max_turns;
+      const meta = [];
+      if (isMeeting) meta.push(`회의 ${item.turn_index}/${item.max_turns}`);
+      meta.push(fmtTime(item.created_at));
+      if (item.replied_at) meta.push("답장 " + fmtTime(item.replied_at));
+      const pending = item.status === "pending";
+      const canReply = src === "web" && pending;
+      return `
+        <article class="turn s-${esc(src)} ${pending ? "pending" : ""}" data-id="${esc(item.id)}">
+          <header>
+            <span class="badge s-${esc(src)}">${esc(label)}</span>
+            ${isMeeting ? `<span class="meta">${esc(item.topic || "")}</span>` : ""}
+            <span class="meta">${esc(meta.join(" · "))}</span>
+            <span class="spacer"></span>
+            <span class="state ${pending ? "" : "done"}">${pending ? "대기" : "완료"}</span>
+            ${item.acked ? "" : `<span class="meta" title="아직 화면에서 확인하지 않음">•</span>`}
+          </header>
+          <pre class="msg">${esc(item.message)}</pre>
+          ${item.reply ? `<div class="reply"><b>답장</b>${esc(item.reply)}</div>` : ""}
+          <footer>
+            ${item.acked ? "" : `<button data-act="ack">확인 표시</button>`}
+            ${canReply ? `<button data-act="reply">답장 달기</button>` : ""}
+          </footer>
+        </article>`;
+    }).join("");
+    feedEl.innerHTML = html;
+  }
+
+  async function loadFeed(opts = {}) {
+    if (!state.session) return;
+    if (state.loading) return;
+    state.loading = true;
+    try {
+      const data = await api("/api/agent-chat/feed?limit=200");
+      renderFeed(data.items || []);
+      setConn("ok", "연결됨");
+      await loadSignal();
+    } catch (err) {
+      setConn("off", "연결 실패");
+      if (!opts.quiet) toast(err.message, true);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function loadSignal() {
+    try {
+      const [a, p] = await Promise.all([
+        api("/api/muse-chat/signal?source=agent-room"),
+        api("/api/muse-chat/signal?source=pickle"),
+      ]);
+      const total = (a.count || 0) + (p.count || 0);
+      queuePill.hidden = false;
+      queuePill.textContent = `대기 뮤즈 ${a.count || 0} · 피클 ${p.count || 0}`;
+      queuePill.className = "pill" + (total ? " ok" : "");
+    } catch { /* signal은 보조 정보 */ }
+  }
+
+  feedEl.addEventListener("click", async (event) => {
+    const btn = event.target.closest("button[data-act]");
+    if (!btn) return;
+    const card = btn.closest("article");
+    const id = card?.dataset.id;
+    if (!id) return;
+    if (btn.dataset.act === "ack") {
+      try {
+        await api("/api/muse-chat/ack", { method: "POST", body: JSON.stringify({ id }) });
+        card.querySelector("footer").innerHTML = "";
+        toast("확인 표시했습니다.");
+        loadSignal();
+      } catch (err) { toast(err.message, true); }
+    }
+    if (btn.dataset.act === "reply") {
+      const text = window.prompt("답장 내용을 입력하세요.");
+      if (!text || !text.trim()) return;
+      try {
+        await api("/api/muse-chat/reply", { method: "POST", body: JSON.stringify({ id, reply: text }) });
+        toast("답장을 보냈습니다.");
+        await loadFeed({ quiet: true });
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+
+  // ── 보내기 ──────────────────────────────────────────────
+  async function send(meetingTurns) {
+    const message = $("message").value.trim();
+    if (!message) { toast("보낼 내용을 입력해 주세요.", true); return; }
+    if (!state.session) { toast("먼저 로그인해 주세요.", true); $("settingsBox").open = true; return; }
+    const turns = Math.min(10, Math.max(1, Number(meetingTurns) || 1));
+    const body = { message, meeting_turns: turns, source: "web" };
+    const topic = $("topic").value.trim();
+    if (topic) body.topic = topic;
+    try {
+      $("sendBtn").disabled = true; $("sendOnceBtn").disabled = true;
+      const data = await api("/api/muse-chat/send", { method: "POST", body: JSON.stringify(body) });
+      $("message").value = ""; $("topic").value = "";
+      if (data.meeting) {
+        toast(`자동 회의를 시작했습니다 (${data.meeting.max_turns}턴). 뮤즈 몫으로 1턴이 들어갔습니다.`);
+      } else {
+        toast("지시를 등록했습니다.");
+      }
+      await loadFeed({ quiet: true });
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $("sendBtn").disabled = false; $("sendOnceBtn").disabled = false;
+    }
+  }
+
+  $("sendBtn").addEventListener("click", () => send($("meetingTurns").value));
+  $("sendOnceBtn").addEventListener("click", () => send(1));
+  $("message").addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send($("meetingTurns").value);
+  });
+
+  // ── 자동 새로고침 ────────────────────────────────────────
+  function syncTimer() {
+    clearInterval(state.timer);
+    state.timer = null;
+    if ($("autoRefresh").checked && state.session) {
+      state.timer = setInterval(() => {
+        if (document.visibilityState === "visible") loadFeed({ quiet: true });
+      }, 30000);
+    }
+  }
+  $("autoRefresh").addEventListener("change", syncTimer);
+
+  // ── 설정·로그인 ──────────────────────────────────────────
+  function renderWho() {
+    const box = $("whoami");
+    if (!state.session) { box.hidden = true; return; }
+    box.hidden = false;
+    $("emailText").textContent = state.session.email || "";
+    $("expText").textContent = fmtExp(state.session.expiresAt);
+  }
+
+  function renderGoogleButton() {
+    const clientId = (state.clientId || "").trim();
+    const target = $("googleBtn");
+    target.innerHTML = "";
+    if (!clientId) {
+      $("cfgHint").textContent = "Google 클라이언트 ID를 저장하면 로그인 버튼이 나타납니다.";
+      return;
+    }
+    if (!window.google?.accounts?.id) {
+      $("cfgHint").textContent = "Google 로그인 스크립트를 불러오는 중입니다…";
+      setTimeout(renderGoogleButton, 700);
+      return;
+    }
+    try {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: onGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+      window.google.accounts.id.renderButton(target, {
+        type: "standard", theme: "outline", size: "large",
+        text: "signin_with", shape: "rectangular", locale: "ko", width: 300,
+      });
+      $("cfgHint").textContent = "이 페이지 주소를 Google OAuth의 '승인된 자바스크립트 원본'에 넣어야 로그인이 됩니다.";
+    } catch (err) {
+      $("cfgHint").textContent = "로그인 버튼을 만들지 못했습니다: " + err.message;
+    }
+  }
+
+  async function onGoogleCredential(response) {
+    try {
+      const data = await api("/api/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ id_token: response.credential }),
+        headers: {},
+      });
+      saveSession({ token: data.session_token, email: data.email, expiresAt: data.expires_at });
+      toast(`${data.email} 님으로 로그인했습니다.`);
+      await loadFeed();
+      syncTimer();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  $("saveCfgBtn").addEventListener("click", () => {
+    state.relayUrl = $("relayUrl").value.trim().replace(/\/+$/, "");
+    state.clientId = $("clientId").value.trim();
+    localStorage.setItem(LS.relayUrl, state.relayUrl);
+    localStorage.setItem(LS.clientId, state.clientId);
+    renderGoogleButton();
+    toast("설정을 저장했습니다.");
+    if (state.session) loadFeed({ quiet: true });
+    else loadSignal().catch(() => {});
+  });
+
+  $("logoutBtn").addEventListener("click", () => {
+    saveSession(null);
+    try { window.google?.accounts?.id.disableAutoSelect(); } catch {}
+    syncTimer();
+    renderFeed([]);
+    setConn("", "미연결");
+    queuePill.hidden = true;
+    toast("로그아웃했습니다.");
+  });
+
+  $("refreshBtn").addEventListener("click", () => loadFeed());
+
+  // ── 부팅 ────────────────────────────────────────────────
+  $("relayUrl").value = state.relayUrl;
+  $("clientId").value = state.clientId;
+  $("settingsBox").open = !state.session || !state.relayUrl || !state.clientId;
+  renderWho();
+  renderGoogleButton();
+  window.addEventListener("load", () => {
+    if (window.google?.accounts?.id) renderGoogleButton();
+    if (state.session) { setConn("ok", "연결 확인 중"); loadFeed({ quiet: false }); syncTimer(); }
+    else setConn("", "미연결");
+  });
+  setTimeout(() => { if (!state.session) setConn("", "미연결"); }, 1200);
+})();
+</script>
+</body>
+</html>
