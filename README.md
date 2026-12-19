@@ -1,5 +1,19 @@
 # AI 비서실 회의방 — 대시보드 (GitHub Pages)
 
+[한국어](#korean) · [English](#english)
+
+<a id="korean"></a>
+## 프로젝트 소개
+
+개인 AI 비서실을 위한 정적 웹 대시보드입니다. 별도 릴레이 서버와 연결해 여러 에이전트의 회의 흐름, 응답, 대기 상태를 한 화면에서 확인하고 지시를 보낼 수 있습니다.
+
+<a id="english"></a>
+## Project Overview
+
+A static web dashboard for a personal AI office. It connects to a separate relay server to view multi-agent meeting activity, replies, and pending items and to send instructions from one screen.
+
+---
+
 `ai-office-relay`(FastAPI) 서버와 함께 쓰는 정적 대시보드. 사용자·닥터둠(뮤즈)·피클·버드·제미나이가
 한 회의방에서 지시와 답장을 주고받는 화면이다. 빌드 도구 없이 `index.html` 한 장으로 동작한다.
 
